@@ -306,3 +306,29 @@ def testAgentIp2Geo_whenNetworkHalvesHaveDifferentLocations_emitsEachAddressWith
         f"8.8.8.{last_byte}": "CA" if last_byte < 128 else "US"
         for last_byte in range(256)
     }
+
+
+def testAgentIp2Geo_whenLookupFailsPartwayThroughNetwork_emitsOnlyTheLocatedAddresses(
+    ip2geo_agent: ip2geo_agt.Ip2GeoAgent,
+    agent_mock: list[message.Message],
+    agent_persist_mock: dict[str | bytes, str | bytes],
+    requests_mock: rq_mock.mocker.Mocker,
+    mocker: plugin.MockerFixture,
+) -> None:
+    """Addresses that could not be located are not emitted with the location of another part of the network."""
+    del agent_persist_mock
+    mocker.patch("agent.request_sender.make_request.retry.sleep")
+    requests_mock.get(
+        re.compile("http://ip-api.com/json/"), json=_build_location_response
+    )
+    requests_mock.get(re.compile("http://ip-api.com/json//8.8.8.128"), status_code=429)
+
+    ip2geo_agent.process(
+        message.Message.from_data(
+            selector="v3.asset.ip.v4",
+            data={"host": "8.8.8.0", "mask": "24", "version": 4},
+        )
+    )
+
+    country_by_host = {m.data["host"]: m.data["country_code"] for m in agent_mock}
+    assert country_by_host == {f"8.8.8.{last_byte}": "CA" for last_byte in range(128)}
