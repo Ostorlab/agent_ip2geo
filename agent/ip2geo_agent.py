@@ -70,9 +70,16 @@ class Ip2GeoAgent(agent.Agent, agent_persist_mixin.AgentPersistMixin):
             network, self.ip_range_visitor.is_first_last_ip_same_geolocation
         ):
             geolocation_details = result[0]
+            last_geolocation_details = result[1]
             geolocation_network = result[2]
             if geolocation_details is None:
                 return
+            if geolocation_details.get("latitude") != last_geolocation_details.get(
+                "latitude"
+            ) or geolocation_details.get("longitude") != last_geolocation_details.get(
+                "longitude"
+            ):
+                continue
             for ip in geolocation_network:
                 # check if ip not tested before
                 if self.add_ip_network(STORAGE_NAME, ipaddress.ip_network(ip)) is True:
