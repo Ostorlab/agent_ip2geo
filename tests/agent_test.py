@@ -300,7 +300,9 @@ def testAgentIp2Geo_whenNetworkHalvesHaveDifferentLocations_emitsEachAddressWith
 
     ip2geo_agent.process(msg)
 
-    latitude_by_host = {m.data["host"]: m.data["latitude"] for m in agent_mock}
+    country_by_host = {m.data["host"]: m.data["country_code"] for m in agent_mock}
     assert len(agent_mock) == 256
-    assert latitude_by_host["8.8.8.1"] == pytest.approx(45.5)
-    assert latitude_by_host["8.8.8.200"] == pytest.approx(37.4)
+    assert country_by_host == {
+        f"8.8.8.{last_byte}": "CA" if last_byte < 128 else "US"
+        for last_byte in range(256)
+    }

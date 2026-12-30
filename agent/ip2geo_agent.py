@@ -74,10 +74,12 @@ class Ip2GeoAgent(agent.Agent, agent_persist_mixin.AgentPersistMixin):
             geolocation_network = result[2]
             if geolocation_details is None:
                 return
-            if geolocation_details.get("latitude") != last_geolocation_details.get(
-                "latitude"
-            ) or geolocation_details.get("longitude") != last_geolocation_details.get(
-                "longitude"
+            if (
+                geolocation_network.num_addresses > 1
+                and self.ip_range_visitor.has_same_coordinates(
+                    geolocation_details, last_geolocation_details
+                )
+                is False
             ):
                 continue
             for ip in geolocation_network:
