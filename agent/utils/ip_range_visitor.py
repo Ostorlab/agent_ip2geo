@@ -68,23 +68,22 @@ class IpRangeVisitor:
             )
             return True, (None, None, ip_network)
 
-        if (
-            first_location.get("latitude") is not None
-            and last_location.get("latitude") is not None
-            and first_location.get("longitude") is not None
-            and last_location.get("longitude") is not None
-        ):
-            try:
-                if (
-                    first_location["latitude"] == last_location["latitude"]
-                    and first_location["longitude"] == last_location["longitude"]
-                ):
-                    return False, (first_location, last_location, ip_network)
-                else:
-                    return True, (first_location, last_location, ip_network)
-            except IPGeoError as e:
-                logger.warning(
-                    "Error happens in is_first_last_ip_same_geolocation process: %s",
-                    str(e),
-                )
-        return True, (first_location, last_location, ip_network)
+        should_continue = (
+            IpRangeVisitor.has_same_coordinates(first_location, last_location) is False
+        )
+        return should_continue, (first_location, last_location, ip_network)
+
+    @staticmethod
+    def has_same_coordinates(
+        first_location: dict[str, Any], last_location: dict[str, Any]
+    ) -> bool:
+        """Tell whether both locations have coordinates and they are the same."""
+        first_coordinates = (
+            first_location.get("latitude"),
+            first_location.get("longitude"),
+        )
+        last_coordinates = (
+            last_location.get("latitude"),
+            last_location.get("longitude"),
+        )
+        return None not in first_coordinates and first_coordinates == last_coordinates

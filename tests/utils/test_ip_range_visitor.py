@@ -2,7 +2,9 @@
 
 import ipaddress
 import re
+from typing import Any
 
+import pytest
 import requests_mock as rq_mock
 
 from agent import ip2geo
@@ -169,3 +171,55 @@ def testVistor_withLocatorReturnsNone_returnsIfFirstIPGeolocationEqualLastIPGeol
         ip_range_visitor.is_first_last_ip_same_geolocation,
     ):
         assert result[0] is None
+
+
+@pytest.mark.parametrize(
+    ("first_location", "last_location", "should_continue"),
+    [
+        ({"lat": 45.5, "lon": -73.5}, {"lat": 45.5, "lon": -73.5}, False),
+        ({"lat": 0, "lon": 0}, {"lat": 0, "lon": 0}, False),
+        ({"lat": 45.5, "lon": -73.5}, {"lat": 37.4, "lon": -73.5}, True),
+        ({"lat": 45.5, "lon": -73.5}, {"lat": 45.5, "lon": -122.0}, True),
+        ({"lat": 45.5, "lon": -73.5}, {}, True),
+        ({"lat": 45.5}, {"lat": 45.5}, True),
+        ({}, {}, True),
+    ],
+)
+def testIsFirstLastIPSameGeolocation_always_continuesUnlessBothCoordinatesAreKnownAndEqual(
+    requests_mock: rq_mock.mocker.Mocker,
+    first_location: dict[str, Any],
+    last_location: dict[str, Any],
+    should_continue: bool,
+) -> None:
+    """A network is split when the coordinates of its first and last IP differ or are missing."""
+    requests_mock.get(
+        re.compile("http://ip-api.com/json//8.8.8.0"),
+        json={"query": "8.8.8.0", "status": "success", **first_location},
+    )
+    requests_mock.get(
+        re.compile("http://ip-api.com/json//8.8.8.1"),
+        json={"query": "8.8.8.1", "status": "success", **last_location},
+    )
+
+    result = ip_range_visitor.is_first_last_ip_same_geolocation(
+        ipaddress.ip_network("8.8.8.0/31")
+    )
+
+    assert result[0] is should_continue
+
+
+def testIsFirstLastIPSameGeolocation_whenSingleAddress_locatesItOnce(
+    requests_mock: rq_mock.mocker.Mocker,
+) -> None:
+    """The first and last IP of a single address network are the same, one lookup is enough."""
+    mocked_lookup = requests_mock.get(
+        re.compile("http://ip-api.com/json/"),
+        json={"query": "8.8.8.0", "status": "success", "lat": 45.5, "lon": -73.5},
+    )
+
+    should_continue, _ = ip_range_visitor.is_first_last_ip_same_geolocation(
+        ipaddress.ip_network("8.8.8.0/32")
+    )
+
+    assert should_continue is False
+    assert mocked_lookup.call_count == 1
